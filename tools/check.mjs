@@ -151,6 +151,7 @@ async function updateLists() {
 
 // ---------- 2. Nyheter ----------
 const norm = (s) => s.toLowerCase().normalize("NFKC");
+const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 function matchTaste(row, p) {
   const text = norm([row.name, row.name_thin, row.cat1, row.cat2, row.cat3, row.taste].filter(Boolean).join(" "));
   if (p.avoid_words.some((w) => w.trim() && text.includes(norm(w.trim())))) return null;
@@ -175,6 +176,13 @@ async function checkNews() {
   const producers = [...new Set((watches ?? []).map((w) => w.producer))];
   const siteIds = [...new Set((stores ?? []).map((s) => s.site_id))];
 
+  // Bevakningar på namn som inte finns i bryggerilistan (t.ex. inget i sortimentet just nu)
+  // matchas löst: varans bryggeri ska innehålla det bevakade namnet.
+  const listed = new Set(((await readJson("producers.json")) ?? []).map(([n]) => n));
+  const loose = new Set(producers.filter((p) => !listed.has(p)));
+  const watchMatches = (name, watch) => name === watch || (loose.has(watch) && fold(name).includes(fold(watch)));
+  const watchersFor = (name) => [...new Set((watches ?? []).filter((w) => watchMatches(name, w.producer)).map((w) => w.user_id))];
+
   // id -> { row, loud } – "tyst" om varan bara hittats vid en första genomsökning
   const found = new Map();
   const add = (p, loud) => {
@@ -186,7 +194,11 @@ async function checkNews() {
 
   for (const producer of producers) {
     const key = "producer:" + producer;
-    (await searchAll({ producerName: producer })).forEach((p) => add(p, seeded.has(key)));
+    const items = await searchAll({ producerName: producer });
+    if (loose.has(producer)) {
+      items.push(...(await searchAll({ textQuery: producer }, 3)).filter((p) => p.producerName && watchMatches(p.producerName, producer)));
+    }
+    items.forEach((p) => add(p, seeded.has(key)));
     if (!seeded.has(key)) newlySeeded.push(key);
   }
 
@@ -218,11 +230,9 @@ async function checkNews() {
   log.nya = fresh.map((r) => `${r.producer}: ${r.name_thin ?? r.name}`);
 
   const events = [];
-  const watchersOf = new Map();
-  for (const w of watches ?? []) watchersOf.set(w.producer, [...(watchersOf.get(w.producer) ?? []), w.user_id]);
 
   for (const row of fresh) {
-    const watchers = watchersOf.get(row.producer ?? "") ?? [];
+    const watchers = row.producer ? watchersFor(row.producer) : [];
     for (const uid of watchers) {
       if (prefs.get(uid)?.online ?? true) events.push({ user_id: uid, kind: "new_product", product_id: row.id, site_id: "" });
     }
@@ -235,10 +245,17 @@ async function checkNews() {
 
   for (const site of siteIds) {
     const usersHere = (stores ?? []).filter((s) => s.site_id === site).map((s) => s.user_id);
-    const producersHere = [...new Set((watches ?? []).filter((w) => usersHere.includes(w.user_id)).map((w) => w.producer))];
-    for (const producer of producersHere) {
-      const key = `store:${site}:${producer}`;
-      const items = await searchAll({ producerName: producer, storeId: site, isInStoreAssortmentSearch: "true" }, 5);
+    const watchesHere = [...new Set((watches ?? []).filter((w) => usersHere.includes(w.user_id)).map((w) => w.producer))];
+    for (const watch of watchesHere) {
+      const key = `store:${site}:${watch}`;
+      // Lösa bevakningar söks på de bryggerinamn som faktiskt hittats ovan
+      const names = loose.has(watch)
+        ? [...new Set([...found.values()].map((f) => f.row.producer).filter((n) => n && watchMatches(n, watch)))]
+        : [watch];
+      const items = [];
+      for (const name of names) {
+        items.push(...await searchAll({ producerName: name, storeId: site, isInStoreAssortmentSearch: "true" }, 5));
+      }
       const { data: before } = await db.from("store_stock").select("product_id").eq("site_id", site)
         .in("product_id", items.map((p) => p.productId));
       const had = new Set((before ?? []).map((r) => r.product_id));
@@ -251,7 +268,7 @@ async function checkNews() {
       if (seeded.has(key)) {
         for (const p of items.filter((p) => !had.has(p.productId))) {
           for (const uid of usersHere) {
-            if ((watchersOf.get(producer) ?? []).includes(uid)) events.push({ user_id: uid, kind: "in_store", product_id: p.productId, site_id: site });
+            if ((watches ?? []).some((w) => w.user_id === uid && w.producer === watch)) events.push({ user_id: uid, kind: "in_store", product_id: p.productId, site_id: site });
           }
         }
       } else newlySeeded.push(key);
