@@ -142,7 +142,9 @@ create policy "ta bort" on public.events for delete to anon using (true);
 -- (En kolumn kan inte undantas när hela tabellen är tillåten, så vi ger
 -- läsrätt kolumn för kolumn.)
 -- Uttryckliga rättigheter (nyare Supabase-projekt ger dem inte alltid automatiskt)
-grant usage on schema public to anon;
+grant usage on schema public to anon, service_role;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
 grant select, insert, update, delete on public.watches, public.user_stores, public.prefs, public.push_subs to anon;
 grant select, update, delete on public.events to anon;
 grant select on public.products, public.store_stock, public.public_config to anon;
