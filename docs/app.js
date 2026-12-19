@@ -186,9 +186,14 @@ async function renderBryggerier() {
       b.setAttribute("aria-expanded", String(!list.hidden));
       if (list.hidden || list.dataset.loaded) return;
       list.innerHTML = `<span class="spinner"></span>`;
-      const { data: items } = await db.from("products").select("*").eq("producer", b.dataset.show)
-        .order("launch_date", { ascending: false, nullsFirst: false }).limit(60);
-      list.innerHTML = items?.length ? items.map((p) => productCard(p)).join("") : `<p class="muted">Varorna hämtas vid nästa koll.</p>`;
+      const name = b.dataset.show;
+      let listed = true;
+      try { listed = (await data("producers")).some(([n]) => n === name); } catch {}
+      let query = db.from("products").select("*");
+      query = listed ? query.eq("producer", name) : query.ilike("producer", `%${name.replace(/[%_\\]/g, "\\$&")}%`);
+      const { data: items } = await query.order("launch_date", { ascending: false, nullsFirst: false }).limit(60);
+      list.innerHTML = items?.length ? items.map((p) => productCard(p)).join("")
+        : `<p class="muted">${listed ? "Varorna hämtas vid nästa koll." : "Inga varor just nu."}</p>`;
       list.dataset.loaded = "1";
     });
     return rows;
@@ -206,11 +211,18 @@ async function renderBryggerier() {
       .sort((a, b) => Number(fold(b[0]).startsWith(q)) - Number(fold(a[0]).startsWith(q)) || b[1] - a[1])
       .slice(0, 20);
     const watched = new Set(mine.map((w) => w.producer));
-    hits.innerHTML = res.length ? res.map(([name, count]) => `
+    const typed = e.target.value.trim().replace(/\s+/g, " ");
+    const exact = res.some(([n]) => fold(n) === q) || mine.some((w) => fold(w.producer) === q);
+    hits.innerHTML = (res.length ? res.map(([name, count]) => `
       <div class="list-item">
         <div class="grow"><div class="title">${esc(name)}</div><div class="muted">${count} ${count === 1 ? "vara" : "varor"}</div></div>
         ${watched.has(name) ? `<span class="muted">Bevakas</span>` : `<button class="btn small amber" data-add="${esc(name)}">Bevaka</button>`}
-      </div>`).join("") : `<p class="muted">Inga träffar.</p>`;
+      </div>`).join("") : `<p class="muted">Inga träffar.</p>`)
+      + (exact || q.length < 3 ? "" : `
+      <div class="list-item">
+        <div class="grow"></div>
+        <button class="btn small ghost" data-add="${esc(typed)}">Bevaka ”${esc(typed)}” ändå</button>
+      </div>`);
     hits.querySelectorAll("[data-add]").forEach((b) => b.onclick = async () => {
       check(await db.from("watches").upsert({ user_id: me.id, producer: b.dataset.add }));
       b.replaceWith(Object.assign(document.createElement("span"), { className: "muted", textContent: "Bevakas" }));
