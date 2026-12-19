@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Skummaren</title>
+  <meta name="description" content="Bevakar dina favoritbryggerier på Systembolaget.">
+  <meta name="theme-color" content="#2b1d14">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="36" height="36">
+      <span>Skummaren</span>
+    </div>
+    <button id="who" class="who" hidden></button>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+
+  <nav class="tabs" id="tabs" hidden>
+    <a href="#nytt" data-tab="nytt"><span class="ico"></span>Nytt<b class="dot" id="unread" hidden></b></a>
+    <a href="#bryggerier" data-tab="bryggerier"><span class="ico"></span>Bryggerier</a>
+    <a href="#butiker" data-tab="butiker"><span class="ico"></span>Butiker</a>
+    <a href="#smak" data-tab="smak"><span class="ico"></span>Smak</a>
+    <a href="#jag" data-tab="jag"><span class="ico"></span>Jag</a>
+  </nav>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
