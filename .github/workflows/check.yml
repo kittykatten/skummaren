@@ -1,0 +1,53 @@
+name: Kolla Systembolaget
+
+on:
+  schedule:
+    - cron: "7 */3 * * *" # var tredje timme (UTC), 7 minuter över
+  workflow_dispatch:
+    inputs:
+      force_lists:
+        description: "Uppdatera listorna även om de redan är hämtade i dag"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Installera
+        run: npm install --prefix tools --no-audit --no-fund
+
+      - name: Kolla
+        run: node tools/check.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FORCE_LISTS: ${{ inputs.force_lists && '1' || '' }}
+
+      # Spara nya listor. GitHub pausar schemalagda körningar efter 60 dagar utan
+      # commits, så vi gör också en liten commit om det gått mer än 25 dagar.
+      - name: Spara
+        run: |
+          git config user.name "skummaren-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          last=$(git log -1 --format=%ct)
+          if [ $(( $(date +%s) - last )) -gt $((25*24*3600)) ]; then date -u +%F > docs/data/keepalive.txt; fi
+          git add docs/data
+          if git diff --cached --quiet; then echo "Inget nytt att spara"; exit 0; fi
+          git commit -m "Uppdatera listor från Systembolaget"
+          git pull --rebase
+          git push
