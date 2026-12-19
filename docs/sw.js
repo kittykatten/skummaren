@@ -1,5 +1,5 @@
 // Skummaren service worker: tar emot notiser. Inget offlinestöd.
-const VERSION = 1;
+const VERSION = 2;
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 // En fetch-hanterare som bara släpper igenom allt (gör appen installerbar i fler webbläsare).
