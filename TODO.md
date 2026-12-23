@@ -1,6 +1,7 @@
 # TODO
 
 ## Utvärdera när första nyheten kommit
+- Efter rättelsen 23 dec: dyker det fortfarande upp gamla eller utgångna varor under Nytt?
 - Kom notisen fram på mobilen, och inom några timmar?
 - Är notistexten och listan under Nytt lätta att förstå?
 - Ger tipsen rätt sorts öl, alltså spontanjäst och inte smoothie? Justera ölstilar, ord och sötma under Smak vid behov.

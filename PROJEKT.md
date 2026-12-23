@@ -19,6 +19,8 @@ Varje person väljer sitt namn. Det finns ingen inloggning, och var och en har s
 
 Den första kollen av ett nytt bryggeri, en ny butik eller nya tips är tyst. Den sparar bara det som redan finns, så att du inte får en notis för hela sortimentet. Därefter skickas notiser bara för sådant som är nytt.
 
+En vara räknas som ny bara om den är okänd sedan tidigare och dessutom ska släppas eller släpptes för högst 30 dagar sedan. Varor som Systembolaget visar som "Varan har utgått" tas bort helt. I deras data betyder det att varan är helt slut i lager efter lanseringen. Kommande varor som inte kommit in i lager än räknas inte som utgångna.
+
 ## Hur det hänger ihop
 
 1. **GitHub Action** (`.github/workflows/check.yml`) kör `tools/check.mjs` var tredje timme. Den går också att starta för hand under Actions → Kolla Systembolaget → Run workflow.
@@ -58,3 +60,7 @@ Systembolaget tillåter inte att andra sajter anropar deras API direkt från web
 - **19 dec 2026**, version 1.0:
   - Första versionen med bevakning, butiker, webbutik, tips och notiser.
   - Samma dag: Actionen flyttades till Node 22, eftersom Supabase-biblioteket kräver det. Flikraden doldes på välkomstsidan. Det blev möjligt att bevaka bryggerier som inte finns i sortimentet (testfall: La Malpolon).
+- **23 dec 2026**:
+  - Sju gamla Åre-varor visades som nya. Första kollen hade missat dem, och nästa koll trodde därför att de var nya.
+  - Utgångna varor kom med, eftersom "utgått" på sajten motsvaras av "helt slut i lager" i datan och inte av "avregistrerad".
+  - Rättelse: nytt kräver att varan släppts för högst 30 dagar sedan eller ska släppas. Utgångna varor tas bort. Felaktiga nyheter städas bort automatiskt.
