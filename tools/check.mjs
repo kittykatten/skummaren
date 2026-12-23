@@ -151,6 +151,13 @@ async function updateLists() {
 
 // ---------- 2. Nyheter ----------
 const norm = (s) => s.toLowerCase().normalize("NFKC");
+const DAY = 24 * 3600 * 1000;
+const RECENT_DAYS = 30;
+const todayIso = () => new Date().toISOString().slice(0, 10);
+// "Varan har utgått" på sajten = helt slut i lager efter lansering (eller avregistrerad).
+// Kommande varor kan vara slut i lager innan de släpps, så de räknas inte som utgångna.
+const isGone = (p) => p.isDiscontinued || (p.isCompletelyOutOfStock && (p.productLaunchDate ?? "").slice(0, 10) <= todayIso());
+const isRecent = (launch) => !launch || launch >= new Date(Date.now() - RECENT_DAYS * DAY).toISOString().slice(0, 10);
 const fold = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
 function matchTaste(row, p) {
   const text = norm([row.name, row.name_thin, row.cat1, row.cat2, row.cat3, row.taste].filter(Boolean).join(" "));
@@ -185,8 +192,9 @@ async function checkNews() {
 
   // id -> { row, loud } – "tyst" om varan bara hittats vid en första genomsökning
   const found = new Map();
+  const gone = new Set(); // utgångna: tas bort ur databasen (och därmed ur Nytt)
   const add = (p, loud) => {
-    if (p.isDiscontinued) return;
+    if (isGone(p)) { gone.add(p.productId); return; }
     const f = found.get(p.productId);
     if (f) f.loud ||= loud;
     else found.set(p.productId, { row: productRow(p), loud });
@@ -225,9 +233,34 @@ async function checkNews() {
     const { error } = await db.from("products").upsert(rows.slice(i, i + 200), { onConflict: "id" });
     if (error) throw error;
   }
-  const fresh = [...found.values()].filter((f) => !known.has(f.row.id) && f.loud).map((f) => f.row);
+  // Ny = okänd sedan tidigare OCH släppt nyligen eller på väg. Gamla varor som en koll
+  // råkat missa ska aldrig dyka upp som nyheter.
+  const fresh = [...found.values()]
+    .filter((f) => !known.has(f.row.id) && f.loud && isRecent(f.row.launch_date))
+    .map((f) => f.row);
   log.produkter = found.size;
   log.nya = fresh.map((r) => `${r.producer}: ${r.name_thin ?? r.name}`);
+
+  // Städning: utgångna varor bort (händelser och butikslager följer med),
+  // liksom nyheter/tips om varor som släpptes långt innan de upptäcktes.
+  const goneIds = [...gone];
+  let removed = 0;
+  for (let i = 0; i < goneIds.length; i += 200) {
+    const { data, error } = await db.from("products").delete().in("id", goneIds.slice(i, i + 200)).select("id");
+    if (error) throw error;
+    removed += data?.length ?? 0;
+  }
+  log.utgangna_borttagna = removed;
+  const { data: oldEvents, error: evErr } = await db.from("events")
+    .select("id, created_at, products(launch_date)").in("kind", ["new_product", "recommendation"]);
+  if (evErr) throw evErr;
+  const stale = (oldEvents ?? []).filter((e) => e.products?.launch_date &&
+    e.products.launch_date < new Date(Date.parse(e.created_at) - RECENT_DAYS * DAY).toISOString().slice(0, 10)).map((e) => e.id);
+  if (stale.length) {
+    const { error } = await db.from("events").delete().in("id", stale);
+    if (error) throw error;
+  }
+  log.gamla_nyheter_borttagna = stale.length;
 
   const events = [];
 
@@ -254,7 +287,7 @@ async function checkNews() {
         : [watch];
       const items = [];
       for (const name of names) {
-        items.push(...await searchAll({ producerName: name, storeId: site, isInStoreAssortmentSearch: "true" }, 5));
+        items.push(...(await searchAll({ producerName: name, storeId: site, isInStoreAssortmentSearch: "true" }, 5)).filter((p) => !isGone(p)));
       }
       const { data: before } = await db.from("store_stock").select("product_id").eq("site_id", site)
         .in("product_id", items.map((p) => p.productId));
